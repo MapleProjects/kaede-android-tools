@@ -163,6 +163,7 @@ One verb, one call, and the resulting screen comes back with it.
 | `otp` | optional `text` | every code-shaped number on offer, newest first |
 | `devices` | - | every attached phone, its model, and which one is in use |
 | `use` | `text` | switches to an alias or serial, connecting it when needed |
+| `pair` | `target`, `text` | pairs over wireless debugging (`host:port` + `code`) and connects when visible |
 | `diag` | - | app, display, keyguard, overlay, crash dialog, newest fatal |
 | `crash` | - | the newest fatal exception only |
 | `logs` | `text` | logcat filtered by a pattern |

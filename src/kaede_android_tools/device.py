@@ -424,6 +424,42 @@ class Device:
         self._attached_cache = None
         return f"active device: {match}"
 
+    def pair(self, address: str, code: str = "") -> str:
+        """Pair over wireless debugging, then activate if adb already sees it."""
+        addr = (address or "").strip()
+        pin = (code or "").strip()
+        if not addr and pin:
+            parts = pin.split()
+            if len(parts) == 2:
+                addr, pin = parts
+        elif addr and not pin:
+            parts = addr.split()
+            if len(parts) == 2:
+                addr, pin = parts
+        host, _, port = addr.rpartition(":")
+        if not host or not port.isdigit() or not pin:
+            return "pair needs target=<host:port> text=<code> (or text='<host:port> <code>')"
+        out = _adb("pair", addr, pin, timeout=30).strip()
+        if "successfully paired" not in out.lower():
+            return out or f"pair failed for {addr}"
+        self._attached_cache = None
+        connect_addr = self._mdns_address(host)
+        if connect_addr:
+            _adb("connect", connect_addr)
+            self._attached_cache = None
+        attached = self.attached()
+        match = next(
+            (s for s in attached if s == connect_addr or s.startswith(f"{host}:")),
+            None,
+        )
+        if match:
+            self.serial = match
+            self._d = None
+            self._refs = {}
+            self._attached_cache = None
+            return f"{out}\nactive device: {match}"
+        return f"{out}\nnot yet attached; connect with act action=use text={host}:<connect_port>"
+
     def target(self, quiet: bool = False) -> str | None:
         """The serial to use, re-checked because a phone changes transport.
 

@@ -188,8 +188,8 @@ def act(
     """Do one thing on the phone and return the resulting screen.
 
     action: tap | type | swipe | key | launch | foreground | open_url | wait |
-            refresh | otp | passkey | devices | use | crash | logs | diag |
-            shell | info
+            refresh | otp | passkey | devices | use | pair | crash | logs |
+            diag | shell | info
     target: '#3' | 'text=Foo' | '~foo' | 'id=pkg:id/name' | 'x,y'
     type uses text=, tap uses target=, key uses key= (back/home/enter/delete),
     swipe uses direction= (up/down/left/right) or target='x1,y1' text='x2,y2',
@@ -201,7 +201,9 @@ def act(
     devices lists every attached phone with its model and which one is in use;
     use switches to one of them by serial or by the alias in
     ~/.config/kaede-android-tools/devices.json, reconnecting it over wireless
-    debugging when the alias is a bare host.
+    debugging when the alias is a bare host;
+    pair pairs over wireless debugging using target=<host:port> text=<code>
+    (or text='<host:port> <code>') and activates it when visible.
     otp collects every code-shaped number from the notifications and the
     screen, newest first, with its source line; text= narrows it to one app or
     subject.
@@ -344,6 +346,9 @@ def act(
 
     if action == "use":
         return dev.use(text or "")
+
+    if action == "pair":
+        return dev.pair(target or "", text or "")
 
     if action == "foreground":
         if not text:
