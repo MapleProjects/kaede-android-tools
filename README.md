@@ -164,6 +164,7 @@ One verb, one call, and the resulting screen comes back with it.
 | `devices` | - | every attached phone, its model, and which one is in use |
 | `use` | `text` | switches to an alias or serial, connecting it when needed |
 | `pair` | `target`, `text` | pairs over wireless debugging (`host:port` + `code`) and connects when visible |
+| `install` | `text` or `target` | installs a local `.apk` on the active device; `clear=false` skips `-r`, `submit=true` adds `-g` |
 | `diag` | - | app, display, keyguard, overlay, crash dialog, newest fatal |
 | `crash` | - | the newest fatal exception only |
 | `logs` | `text` | logcat filtered by a pattern |
@@ -172,6 +173,17 @@ One verb, one call, and the resulting screen comes back with it.
 
 `swipe` also takes explicit geometry, `target="540,300" text="540,1700"`, for
 gestures like pull-to-refresh that must start near the top edge.
+
+Install an APK from the machine running the MCP server (not from the phone):
+
+```
+act(action="install", text="~/Projects/MyApp/app-debug.apk")
+act(action="install", text="app-release.apk", clear=false, submit=true)
+```
+
+The action validates the local file, uses the active serial, preserves adb's
+exit status and returns the complete installer error. It does not invoke a
+shell or bypass vendor installation restrictions.
 
 ### Text and buttons are not the same thing
 

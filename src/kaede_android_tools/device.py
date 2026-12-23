@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+from pathlib import Path
 import re
 import shlex
 import subprocess
@@ -312,6 +313,13 @@ def _adb(*args: str, timeout: int = 30) -> str:
     return (proc.stdout or "") + (proc.stderr or "")
 
 
+def _adb_result(*args: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
+    """ADB with its exit status preserved; install failures must not look successful."""
+    return subprocess.run(
+        ["adb", *args], capture_output=True, text=True, timeout=timeout
+    )
+
+
 class Device:
     """Thin, stateful wrapper. One instance per server process."""
 
@@ -504,6 +512,48 @@ class Device:
         if serial:
             return _adb("-s", serial, *args, timeout=timeout)
         return _adb(*args, timeout=timeout)
+
+    def install_apk(
+        self, path: str, replace: bool = True, grant: bool = False, timeout: int = 120
+    ) -> str:
+        """Install a local APK on the active device, preserving adb's exit status.
+
+        The path belongs to the machine running this MCP server, not to the phone.
+        No shell is involved: every argument is passed separately to adb.
+        """
+        raw = (path or "").strip()
+        if not raw:
+            return "install needs text=/absolute/or/~/relative/path.apk (target= also works)"
+        apk = Path(raw).expanduser()
+        if not apk.is_absolute():
+            apk = Path.cwd() / apk
+        apk = apk.resolve()
+        if apk.suffix.lower() != ".apk":
+            return f"install expected an .apk file, got: {apk}"
+        if not apk.is_file():
+            return f"install APK not found on this machine: {apk}"
+
+        args = ["install"]
+        if replace:
+            args.append("-r")
+        if grant:
+            args.append("-g")
+        args.append(str(apk))
+        serial = self.target()
+        if serial:
+            args = ["-s", serial, *args]
+        try:
+            proc = _adb_result(*args, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return f"install timed out after {timeout}s: {apk}"
+        except OSError as error:
+            return f"install could not execute adb: {error}"
+
+        output = ((proc.stdout or "") + (proc.stderr or "")).strip()
+        if proc.returncode == 0 and "Success" in output:
+            return f"installed {apk}\n{output}"
+        detail = output or f"adb exited with status {proc.returncode}"
+        return f"install failed for {apk} (adb status {proc.returncode})\n{detail}"
 
     def screen_size(self) -> tuple[int, int]:
         info = self.d().info

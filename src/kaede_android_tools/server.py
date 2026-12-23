@@ -188,7 +188,7 @@ def act(
     """Do one thing on the phone and return the resulting screen.
 
     action: tap | type | swipe | key | launch | foreground | open_url | wait |
-            refresh | otp | passkey | devices | use | pair | crash | logs |
+            refresh | otp | passkey | devices | use | pair | install | crash | logs |
             diag | shell | info
     target: '#3' | 'text=Foo' | '~foo' | 'id=pkg:id/name' | 'x,y'
     type uses text=, tap uses target=, key uses key= (back/home/enter/delete),
@@ -204,6 +204,8 @@ def act(
     debugging when the alias is a bare host;
     pair pairs over wireless debugging using target=<host:port> text=<code>
     (or text='<host:port> <code>') and activates it when visible.
+    install uses text=/local/path/app.apk (or target=) to install on the active
+    device; clear=false skips -r and submit=true adds -g for runtime permissions.
     otp collects every code-shaped number from the notifications and the
     screen, newest first, with its source line; text= narrows it to one app or
     subject.
@@ -349,6 +351,14 @@ def act(
 
     if action == "pair":
         return dev.pair(target or "", text or "")
+
+    if action == "install":
+        return dev.install_apk(
+            text or target or "",
+            replace=clear,
+            grant=submit,
+            timeout=int(max(timeout, 30)),
+        )
 
     if action == "foreground":
         if not text:
