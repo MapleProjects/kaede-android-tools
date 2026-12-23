@@ -553,7 +553,33 @@ class Device:
         if proc.returncode == 0 and "Success" in output:
             return f"installed {apk}\n{output}"
         detail = output or f"adb exited with status {proc.returncode}"
+        hint = self._install_blocker_hint(output)
+        if hint:
+            return f"install failed for {apk} (adb status {proc.returncode})\n{detail}\n{hint}"
         return f"install failed for {apk} (adb status {proc.returncode})\n{detail}"
+
+    def _install_blocker_hint(self, output: str) -> str:
+        """Explain the OEM switch behind a refused install, when there is one.
+
+        `INSTALL_FAILED_USER_RESTRICTED` is what HyperOS returns when
+        "Install via USB" is off, and the raw adb line says nothing about it:
+        the caller retries the same command and gets the same refusal.
+        """
+        if "INSTALL_FAILED_USER_RESTRICTED" not in output:
+            return ""
+        try:
+            enabled = self.adb(
+                "shell", "settings", "get", "global", "adb_install_need_confirm"
+            ).strip()
+        except Exception:
+            enabled = ""
+        state = "on" if enabled in ("0", "false") else "off or unknown"
+        return (
+            "This device refuses adb installs while the developer option "
+            "\"Install via USB\" is disabled (HyperOS/MIUI). Enable it in "
+            "Settings > Developer options > Install via USB, then retry. "
+            f"adb_install_need_confirm={enabled or 'unset'} ({state})."
+        )
 
     def screen_size(self) -> tuple[int, int]:
         info = self.d().info
@@ -648,7 +674,33 @@ class Device:
 
     # ------------------------------------------------------------- hierarchy
     def raw_xml(self) -> str:
-        return self.d().dump_hierarchy()
+        """The accessibility tree, with a shell fallback.
+
+        uiautomator2 goes through its own instrumentation, which some OEM
+        builds refuse to start; when that happens the tree comes back empty and
+        every selector silently matches nothing. `uiautomator dump` writes the
+        same XML through the shell, so it is the fallback rather than a dead end.
+        """
+        try:
+            xml = self.d().dump_hierarchy()
+        except Exception:
+            xml = ""
+        if xml and "<node" in xml:
+            return xml
+        return self._raw_xml_via_shell()
+
+    def _raw_xml_via_shell(self) -> str:
+        """Dump the hierarchy with the platform tool and read it back."""
+        remote = "/data/local/tmp/kaede_ui.xml"
+        try:
+            self.adb("shell", "uiautomator", "dump", remote, timeout=20)
+            xml = self.adb("shell", "cat", remote, timeout=20)
+        except Exception:
+            return ""
+        if "<node" not in xml:
+            return ""
+        # The dump is a single line; keep it as-is so the parser sees the tree.
+        return xml.strip()
 
     def elements(self) -> list[Element]:
         xml = self.raw_xml()
